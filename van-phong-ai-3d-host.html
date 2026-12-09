@@ -77,7 +77,7 @@ canvas{display:block;position:absolute;inset:0;width:100%;height:100%}
   <div id="row3"><input id="ip" placeholder="Mô tả ảnh cần vẽ, ví dụ: logo kênh lofi, mèo và đèn đêm" maxlength="200"><button class="btn" id="pdraw">Vẽ ảnh</button></div>
   <div id="log"></div>
 </div>
-<div id="res"><div id="rhead"><b>Kết quả</b><span><button class="btn" id="rzip">Tải gói .zip</button> <button class="btn ghost" id="rdoc">Tải Word</button> <button class="btn ghost" id="rchk">Kiểm tra chéo</button> <button class="btn ghost" id="rrep">Báo cáo</button> <button class="btn ghost" id="rdl">Tải .md</button> <button class="btn ghost" id="rclose">Đóng</button></span></div><div id="rlist"></div></div>
+<div id="res"><div id="rhead"><b>Kết quả</b><span><button class="btn" id="rzip">Tải gói .zip</button> <button class="btn ghost" id="rdoc">Tải Word (.docx)</button> <button class="btn ghost" id="rchk">Kiểm tra chéo</button> <button class="btn ghost" id="rrep">Báo cáo</button> <button class="btn ghost" id="rdl">Tải .md</button> <button class="btn ghost" id="rclose">Đóng</button></span></div><div id="rlist"></div></div>
 <div id="qbox"><div id="qcard"><h3>Câu hỏi từ nhóm</h3><p class="rt" id="qsub"></p><div id="qlist"></div><div class="fr"><button class="btn" id="qgo">Gửi trả lời và bắt đầu làm</button><button class="btn ghost" id="qskip">Bỏ qua, cứ làm</button><button class="btn ghost" id="qcancel">Hủy dự án</button></div></div></div>
 <div id="hbox"><div id="hcard"><h3>Lịch sử dự án</h3><p class="rt">Khi bạn bắt đầu dự án mới, kết quả của dự án trước được cất vào đây. Giữ tối đa 10 dự án gần nhất, cũ hơn tự bị xóa. Dữ liệu chỉ nằm trên trình duyệt này.</p><div id="hlist"></div><div class="fr"><button class="btn ghost" id="hclear">Xóa hết lịch sử</button><button class="btn" id="hclose">Đóng</button></div></div></div>
 <div id="nbox"><div id="ncard"><h3>Sổ tay của Minh</h3><p class="rt">Sau mỗi dự án, Minh ghi một tóm tắt ngắn để nhóm nhớ việc cũ. Chỉ giữ 5 ghi chú mới nhất, cũ hơn tự bị xóa để đỡ tốn lượt gọi AI. Sổ tay chỉ nằm trên trình duyệt của bạn.</p><div id="nlist"></div><div class="fr"><button class="btn ghost" id="nclear">Xóa hết sổ tay</button><button class="btn" id="nclose">Đóng</button></div></div></div>
@@ -217,7 +217,7 @@ function renderRes(){exported=false;saveSoon();
     if(r.img){const im=document.createElement('img');im.src=r.img;im.alt=r.t;im.style.cssText='max-width:100%;border-radius:10px;display:block;margin:0 0 8px';d.appendChild(im);b.textContent='Tải ảnh';b.onclick=()=>{const a=document.createElement('a');a.href=r.img;a.download='anh-ai.jpg';a.click()}}
     if(r.x)d.appendChild(x);
     const b2=document.createElement('button');b2.className='btn ghost';b2.style.marginLeft='6px';b2.textContent='Mở trong Tệp';b2.onclick=()=>saveRes(r);
-    d.appendChild(b);d.appendChild(b2);box.appendChild(d);
+    d.appendChild(b);d.appendChild(b2);if(window.addDl)window.addDl(d,r);box.appendChild(d);
   });
 }
 $('#rbtn').onclick=()=>{$('#fl').classList.remove('open');$('#res').classList.toggle('open')};
@@ -458,7 +458,7 @@ function zip(files){
   return new Blob([...parts,...cen,new Uint8Array([0x50,0x4b,5,6,0,0,0,0,...u16(files.length),...u16(files.length),...u32(cs),...u32(off),0,0])],{type:'application/zip'});
 }
 function mdAll(){return '# Báo cáo văn phòng AI\n\n'+results.filter(r=>r.x).map(r=>'## '+r.a+'\n**Việc:** '+r.t+'\n\n'+r.x).join('\n\n---\n\n')}
-function buildPackage(){
+function buildPackage(extra){
   const enc=new TextEncoder(),fl=[{name:'bao-cao.html',data:enc.encode(buildReport())},{name:'ket-qua.md',data:enc.encode(mdAll())}];
   let ci=0,ti=0,ii=0;
   results.forEach(r=>{
@@ -468,7 +468,7 @@ function buildPackage(){
     }
     if(r.img){ii++;const b=atob((r.img.split(',')[1])||''),u=new Uint8Array(b.length);for(let k=0;k<b.length;k++)u[k]=b.charCodeAt(k);fl.push({name:'anh/'+String(ii).padStart(2,'0')+'.jpg',data:u})}
   });
-  return {blob:zip(fl),n:fl.length};
+  return {blob:zip(fl.concat(extra||[])),n:fl.length+(extra?extra.length:0)};
 }
 $('#rzip').onclick=()=>{
   if(!results.length){log('Chưa có kết quả để đóng gói');return}
@@ -885,6 +885,68 @@ tick=dt=>{
   wbT-=dt;if(wbT<0){wbT=1;drawBoard()}
 };
 setMode(ls('vpai_mode','night'));drawBoard();
+})();
+// ===== XUẤT ĐÚNG ĐỊNH DẠNG: .docx, .xlsx, mã nguồn, PDF =====
+(()=>{
+const xe=t=>String(t).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const XH='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',enc=new TextEncoder();
+const F=(n,t)=>({name:n,data:enc.encode(t)});
+const mkBlob=(files,mime)=>new Blob([zip(files)],{type:mime});
+const DOCX='application/vnd.openxmlformats-officedocument.wordprocessingml.document',XLSX='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const save=(b,n)=>{const u=URL.createObjectURL(b);dl(u,n);setTimeout(()=>URL.revokeObjectURL(u),4000)};
+function runs(t,o){o=o||{};return t.split(/(\*\*[^*]+\*\*|`[^`]+`)/).filter(Boolean).map(q=>{let b=o.bold,c=o.code,x=q;
+  if(/^\*\*.+\*\*$/.test(q)){b=1;x=q.slice(2,-2)}else if(/^`.+`$/.test(q)){c=1;x=q.slice(1,-1)}
+  const f=c?'Consolas':'Calibri';
+  return '<w:r><w:rPr><w:rFonts w:ascii="'+f+'" w:hAnsi="'+f+'" w:cs="'+f+'"/>'+(b?'<w:b/>':'')+'<w:sz w:val="'+(o.sz||22)+'"/></w:rPr><w:t xml:space="preserve">'+xe(x)+'</w:t></w:r>'}).join('')}
+const P=(t,o)=>{o=o||{};return '<w:p><w:pPr><w:spacing w:after="'+(o.code?0:100)+'"/>'+(o.ind?'<w:ind w:left="360"/>':'')+'</w:pPr>'+runs(String(t),o)+'</w:p>'};
+function TBL(rows){const n=rows[0].length;return '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>'+['top','left','bottom','right','insideH','insideV'].map(k=>'<w:'+k+' w:val="single" w:sz="4" w:space="0" w:color="999999"/>').join('')+'</w:tblBorders></w:tblPr><w:tblGrid>'+rows[0].map(()=>'<w:gridCol w:w="'+Math.floor(9000/n)+'"/>').join('')+'</w:tblGrid>'+
+  rows.map((r,ri)=>'<w:tr>'+r.map(c=>'<w:tc><w:tcPr><w:tcW w:w="'+Math.floor(9000/n)+'" w:type="dxa"/></w:tcPr>'+P(String(c).replace(/\n/g,' '),{bold:ri===0,sz:20})+'</w:tc>').join('')+'</w:tr>').join('')+'</w:tbl><w:p/>'}
+function mdDocx(x){const L=String(x).replace(/\r/g,'').split('\n'),o=[];let i=0;
+  while(i<L.length){const t=L[i].trim();
+    if(/^```/.test(t)){i++;while(i<L.length&&!/^```/.test(L[i].trim())){o.push(P(L[i],{code:1,sz:20}));i++}i++;continue}
+    if(t.startsWith('|')){const b=[];while(i<L.length&&L[i].trim().startsWith('|')){b.push(L[i].trim());i++}const tb=tablesOf(b.join('\n'))[0];if(tb&&tb[0]&&tb[0].length)o.push(TBL(tb));continue}
+    i++;if(!t||/^(-{3,}|\*{3,})$/.test(t))continue;
+    const h=/^(#{1,6})\s+(.*)$/.exec(t);if(h){o.push(P(h[2],{bold:1,sz:h[1].length<2?30:26}));continue}
+    const u=/^[-*•]\s+(.*)$/.exec(t);o.push(u?P('• '+u[1],{ind:1}):P(t))}
+  return o.join('')}
+function docxBlob(secs){
+  const body=secs.map(z=>P(z.h,{bold:1,sz:32})+(z.sub?P(z.sub,{sz:20}):'')+mdDocx(z.x||'')).join('');
+  const doc=XH+'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+body+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>';
+  return mkBlob([F('[Content_Types].xml',XH+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'),
+    F('_rels/.rels',XH+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'),F('word/document.xml',doc)],DOCX)}
+const col=n=>{let r='';n++;while(n>0){r=String.fromCharCode(65+(n-1)%26)+r;n=Math.floor((n-1)/26)}return r};
+function xlsxBlob(tabs){
+  const sh=tabs.map(t=>XH+'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'+t.rows.map((r,ri)=>'<row r="'+(ri+1)+'">'+r.map((c,ci)=>{c=String(c).replace(/\*\*/g,'');const a=col(ci)+(ri+1);return /^-?\d+(\.\d+)?$/.test(c)&&c.length<15?'<c r="'+a+'"><v>'+c+'</v></c>':'<c r="'+a+'" t="inlineStr"><is><t xml:space="preserve">'+xe(c)+'</t></is></c>'}).join('')+'</row>').join('')+'</sheetData></worksheet>');
+  const fl=[F('[Content_Types].xml',XH+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+tabs.map((t,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'</Types>'),
+    F('_rels/.rels',XH+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'),
+    F('xl/workbook.xml',XH+'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+tabs.map((t,i)=>'<sheet name="'+xe(t.name.replace(/[\[\]:*?\/\\]/g,'').slice(0,31))+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>'),
+    F('xl/_rels/workbook.xml.rels',XH+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+tabs.map((t,i)=>'<Relationship Id="rId'+(i+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'</Relationships>')];
+  sh.forEach((x,i)=>fl.push(F('xl/worksheets/sheet'+(i+1)+'.xml',x)));return mkBlob(fl,XLSX)}
+const ordered=()=>{const o=AG.map(a=>a.name);return results.filter(r=>r.x).sort((a,b)=>o.indexOf(a.n)-o.indexOf(b.n))};
+const docxAll=()=>docxBlob([{h:lastGoal?'Báo cáo dự án: '+lastGoal:'Báo cáo văn phòng AI',x:''}].concat(ordered().map(r=>({h:r.a,sub:'Việc: '+r.t,x:r.x}))));
+const allTables=()=>{let k=0;return ordered().flatMap(r=>tablesOf(r.x).map(t=>({name:(++k)+'-'+slug(r.n),rows:t})))};
+function printHtml(h){const w=window.open('','_blank');if(!w){log('Trình duyệt chặn cửa sổ mới, hãy cho phép rồi thử lại');return}w.document.write(h);w.document.close();setTimeout(()=>w.print(),600);log('Trong hộp thoại in, chọn "Lưu dưới dạng PDF"')}
+const PCSS='<style>body{font:15px/1.6 system-ui,sans-serif;max-width:780px;margin:24px auto;padding:0 16px}pre{white-space:pre-wrap;background:#f4f4f4;padding:8px;border-radius:6px}table{border-collapse:collapse}td,th{border:1px solid #999;padding:4px 8px}img{max-width:100%}</style>';
+function codeDl(bl,nm){if(bl.length===1){save(new Blob([bl[0].code],{type:'text/plain'}),nm+'.'+(EXT[bl[0].lang]||'txt'));return}
+  save(zip(bl.map((b,i)=>F(String(i+1).padStart(2,'0')+'-'+nm+'.'+(EXT[b.lang]||'txt'),b.code))),nm+'-code.zip')}
+window.addDl=(d,r)=>{
+  const row=mk('div','','fr'),nm=slug(r.n)+'-'+slug((r.t||'ket-qua').slice(0,24)),bt=(t,fn)=>{const b=mk('button',t,'btn ghost');b.onclick=fn;row.appendChild(b)};
+  const bl=r.x?blocksOf(r.x):[],tb=r.x?tablesOf(r.x):[];
+  if(r.x)bt('Word (.docx)',()=>save(docxBlob([{h:r.a,sub:'Việc: '+r.t,x:r.x}]),nm+'.docx'));
+  if(tb.length)bt('Excel (.xlsx)',()=>save(xlsxBlob(tb.map((t,i)=>({name:'Bảng '+(i+1),rows:t}))),nm+'.xlsx'));
+  if(bl.length)bt(bl.length>1?'Mã nguồn ('+bl.length+' tệp .zip)':'Mã nguồn (.'+(EXT[bl[0].lang]||'txt')+')',()=>codeDl(bl,nm));
+  if(r.x)bt('PDF',()=>printHtml('<!doctype html><meta charset="utf-8"><title>'+esc(r.a)+'</title>'+PCSS+'<h2>'+esc(r.a)+'</h2><p>Việc: '+esc(r.t)+'</p>'+md2html(r.x)));
+  if(row.childNodes.length)d.appendChild(row)};
+$('#rdoc').onclick=()=>{if(!ordered().length){log('Chưa có kết quả');return}exported=true;save(docxAll(),'bao-cao-van-phong-ai.docx')};
+const bx=mk('button','Excel','btn ghost');bx.onclick=()=>{const t=allTables();if(!t.length){log('Chưa có bảng nào trong kết quả để xuất Excel');return}save(xlsxBlob(t),'bang-van-phong-ai.xlsx')};
+const bp=mk('button','PDF','btn ghost');bp.onclick=()=>{if(!results.length){log('Chưa có kết quả');return}printHtml(buildReport())};
+$('#rdoc').after(' ',bx,' ',bp);
+$('#rzip').onclick=async()=>{
+  if(!results.length){log('Chưa có kết quả để đóng gói');return}
+  const by=async b=>new Uint8Array(await b.arrayBuffer()),ex=[];
+  if(ordered().length)ex.push({name:'bao-cao.docx',data:await by(docxAll())});
+  const t=allTables();if(t.length)ex.push({name:'bang/tat-ca-bang.xlsx',data:await by(xlsxBlob(t))});
+  const k=buildPackage(ex);exported=true;save(k.blob,'van-phong-ai-'+new Date().toISOString().slice(0,10)+'.zip');log('Đã đóng gói '+k.n+' tệp (Word, Excel, báo cáo, code, bảng, ảnh)')};
 })();
 loop();
 </script>
