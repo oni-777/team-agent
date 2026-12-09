@@ -68,7 +68,7 @@ canvas{display:block;position:absolute;inset:0;width:100%;height:100%}
 <div id="hud"><h1>Văn phòng AI</h1><p>Kéo để xoay, cuộn để phóng to, bấm vào một agent để giao việc.</p><div id="chips"></div><button class="chip" id="rbtn">Kết quả (0)</button> <button class="chip" id="fbtn">Tệp (0)</button> <button class="chip" id="stopbtn">Dừng tất cả</button> <button class="chip" id="nbtn">Sổ tay (0)</button> <button class="chip" id="hbtn">Lịch sử (0)</button></div>
 <div id="panel">
   <div id="card"></div>
-  <div id="row"><input id="in" placeholder="Giao việc, ví dụ: viết bài giới thiệu sách" maxlength="300"><button class="btn" id="go">Giao việc</button><button class="btn ghost" id="auto">Chạy lại mục tiêu</button></div>
+  <div id="row"><input id="in" placeholder="Giao việc, ví dụ: viết bài giới thiệu sách" maxlength="300"><button class="btn" id="go">Giao việc</button></div>
   <div id="row2"><input id="goal" placeholder="Dự án lớn, ví dụ: video hướng dẫn mạch đèn giao thông Arduino" maxlength="300"><button class="btn" id="pgo">Chạy dự án</button></div>
   <label id="askrow"><input type="checkbox" id="askchk" checked> Nhóm hỏi làm rõ trước khi làm (khuyên dùng)</label>
   <label id="chkrow"><input type="checkbox" id="chkx" checked> Kiểm tra chéo: agent này sửa lỗi cho agent kia sau khi làm xong (khuyên dùng)</label>
@@ -202,11 +202,6 @@ function submit(){
 }
 $('#go').onclick=submit;$('#in').addEventListener('keydown',e=>{if(e.key==='Enter')submit()});
 let autoOn=false,nextAuto=3,autoN=0;
-$('#auto').onclick=()=>{
-  const g=$('#goal').value.trim()||savedGoal;
-  if(!g){log('Chưa có mục tiêu chung. Gõ vào ô Dự án lớn rồi bấm Chạy dự án.');return}
-  $('#goal').value=g;project();
-};
 function renderRes(){exported=false;saveSoon();
   $('#rbtn').textContent='Kết quả ('+results.length+')';
   if(autoOpen){$('#res').classList.add('open');$('#fl').classList.remove('open');autoOpen=false}
@@ -345,7 +340,6 @@ async function project(){
   const g=$('#goal').value.trim();if(!g){log('Hãy gõ dự án cần làm');return}
   if(AG.some(a=>a.state!=='idle')){log('Còn agent đang bận, chờ xong rồi chạy dự án');return}
   if($('#clrchk').checked&&results.length){await archiveCurrent();results.length=0;renderRes();exported=true;log('Đã cất dự án cũ vào Lịch sử')}
-  $('#goal').value='';
   if($('#askchk').checked&&WORKER_URL.startsWith('https://'))projectAsk(g);else runProject(g,'');
 }
 const REV={Code:'Tìm','Tìm':'Code','Họa':'Bút','Bút':'Tìm'};
@@ -765,7 +759,7 @@ function loop(){
   boost=Math.max(0,boost-dt*.8);hg.rotation.y+=dt*(.5+boost*3);hg.rotation.x+=dt*.3;hm.opacity=.45+boost*.5;hg.scale.setScalar(1+boost*.25);
   if(autoOn&&!hold&&T>nextAuto){
     nextAuto=T+4+Math.random()*3;const idle=workers.filter(w=>w.state==='idle');
-    if(idle.length){const a=idle[Math.floor(Math.random()*idle.length)];assign(a,a.tasks[Math.floor(Math.random()*a.tasks.length)]);autoN++;if(autoN>=10){autoOn=false;$('#auto').textContent='Tự động: tắt';log('Tự động đã dừng sau 10 việc mẫu')}}
+    if(idle.length){const a=idle[Math.floor(Math.random()*idle.length)];assign(a,a.tasks[Math.floor(Math.random()*a.tasks.length)]);autoN++;if(autoN>=10){autoOn=false;log('Tự động đã dừng sau 10 việc mẫu')}}
   }
   if(tick)tick(dt);setCam();ren.render(scene,cam);
 }
